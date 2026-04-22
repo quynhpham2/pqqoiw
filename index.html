@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2dto3d — Teams Image-to-STL Bot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --paper: #f7f4ee;
+      --paper-2: #efece4;
+      --ink: #1a1a1a;
+      --ink-soft: #4a4a4a;
+      --ink-mute: #8a8580;
+      --rule: #d9d4c8;
+      --accent: #c2410c;
+      --accent-soft: #fed7aa;
+      --good: #15803d;
+      --good-soft: #bbf7d0;
+      --bad: #b91c1c;
+      --bad-soft: #fecaca;
+      --shadow: 0 1px 0 rgba(26, 26, 26, 0.04), 0 8px 24px -12px rgba(26, 26, 26, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Subtle paper texture */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 20% 30%, rgba(194, 65, 12, 0.04) 0%, transparent 40%),
+        radial-gradient(circle at 80% 70%, rgba(21, 128, 61, 0.03) 0%, transparent 40%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 6vh 7vw 8vh;
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .slide.prev {
+      transform: translateY(-24px);
+    }
+
+    .slide-inner {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2.4vh;
+    }
+
+    /* Editorial header band on every non-hero slide */
+    .slide-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding-bottom: 1.2rem;
+      border-bottom: 1px solid var(--rule);
+      margin-bottom: 0.5rem;
+    }
+
+    .slide-num {
+      font-family: 'Fraunces', Georgia, serif;
+      font-style: italic;
+      font-size: 1rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .slide-section {
+      font-size: 0.78rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      font-weight: 600;
+    }
+
+    .slide-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--rule);
+    }
+
+    /* Typography */
+    h1 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(2.4rem, 5vw, 4.2rem);
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    h1 em {
+      font-style: italic;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    h2 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.8rem, 3.4vw, 2.8rem);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    h2 em {
+      font-style: italic;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    h2 .underline {
+      position: relative;
+      display: inline-block;
+    }
+
+    h2 .underline::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0.05em;
+      height: 0.3em;
+      background: var(--accent-soft);
+      z-index: -1;
+    }
+
+    h3 {
+      font-size: clamp(1.05rem, 1.5vw, 1.25rem);
+      font-weight: 600;
+      color: var(--ink-soft);
+    }
+
+    p, li {
+      font-size: clamp(1rem, 1.3vw, 1.15rem);
+      line-height: 1.6;
+      color: var(--ink-soft);
+    }
+
+    .lead {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.2rem, 1.8vw, 1.55rem);
+      line-height: 1.45;
+      color: var(--ink-soft);
+      max-width: 62ch;
+      font-weight: 400;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', 'SF Mono', monospace;
+      font-size: 0.9em;
+      background: var(--paper-2);
+      padding: 0.1em 0.4em;
+      border-radius: 4px;
+      color: var(--accent);
+      border: 1px solid var(--rule);
+    }
+
+    /* HERO slide */
+    .hero {
+      justify-content: center;
+    }
+
+    .hero .slide-inner {
+      align-items: flex-start;
+    }
+
+    .hero-meta-top {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-size: 0.8rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      font-weight: 600;
+    }
+
+    .hero-meta-top .dot {
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+
+    .hero h1 {
+      font-size: clamp(3.5rem, 9vw, 7.5rem);
+      letter-spacing: -0.04em;
+    }
+
+    .hero h1 .ampersand {
+      font-style: italic;
+      color: var(--accent);
+      font-weight: 400;
+    }
+
+    .hero-sub {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.3rem, 2.1vw, 1.8rem);
+      color: var(--ink-soft);
+      max-width: 50ch;
+      line-height: 1.35;
+      font-weight: 400;
+      margin-top: 0.5rem;
+    }
+
+    .hero-sub em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .hero-meta {
+      display: flex;
+      gap: 0.6rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      padding: 0.45rem 0.9rem;
+      background: transparent;
+      border: 1px solid var(--ink);
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    /* Pain cards */
+    .pain-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1rem;
+      margin-top: 0.8rem;
+    }
+
+    .pain-card {
+      padding: 1.4rem 1.4rem 1.5rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      box-shadow: var(--shadow);
+      position: relative;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .pain-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--bad);
+    }
+
+    .pain-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 1px 0 rgba(26, 26, 26, 0.04), 0 16px 32px -16px rgba(26, 26, 26, 0.15);
+    }
+
+    .pain-card .icon {
+      font-size: 1.6rem;
+      margin-bottom: 0.6rem;
+      display: inline-block;
+    }
+
+    .pain-card h4 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.15rem;
+      margin-bottom: 0.5rem;
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .pain-card p {
+      font-size: 0.95rem;
+      color: var(--ink-soft);
+      line-height: 1.5;
+    }
+
+    /* Solution cards */
+    .solution-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-top: 0.8rem;
+    }
+
+    .sol-card {
+      padding: 1.4rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+
+    .sol-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--good);
+    }
+
+    .sol-card .icon { font-size: 1.6rem; margin-bottom: 0.6rem; }
+
+    .sol-card h4 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.15rem;
+      margin-bottom: 0.5rem;
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .sol-card p {
+      font-size: 0.95rem;
+      color: var(--ink-soft);
+      line-height: 1.5;
+    }
+
+    /* Workflow flow */
+    .flow {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 0.4rem;
+      margin-top: 1.2rem;
+      flex-wrap: wrap;
+    }
+
+    .flow-step {
+      flex: 1;
+      min-width: 130px;
+      padding: 1.1rem 0.8rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      text-align: center;
+      transition: all 0.25s;
+    }
+
+    .flow-step:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }
+
+    .flow-step .step-icon { font-size: 1.5rem; margin-bottom: 0.4rem; display: block; }
+
+    .flow-step .step-title {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .flow-step .step-desc {
+      font-size: 0.78rem;
+      color: var(--ink-mute);
+      margin-top: 0.25rem;
+    }
+
+    .flow-arrow {
+      align-self: center;
+      color: var(--accent);
+      font-size: 1.2rem;
+      font-weight: 300;
+      flex: 0 0 auto;
+    }
+
+    /* Architecture diagram */
+    .arch-diagram {
+      margin-top: 1rem;
+      padding: 1.3rem 1.5rem;
+      background: var(--paper-2);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', 'SF Mono', monospace;
+      font-size: 0.88rem;
+      line-height: 1.85;
+      color: var(--ink-soft);
+      overflow-x: auto;
+    }
+
+    .arch-diagram .arrow { color: var(--accent); font-weight: 600; }
+    .arch-diagram .node { color: var(--ink); font-weight: 600; }
+    .arch-diagram .step { color: var(--ink-mute); }
+
+    /* Tech stack grid */
+    .stack {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.8rem;
+      margin-top: 1rem;
+    }
+
+    .stack-item {
+      padding: 1.1rem 1rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      text-align: left;
+    }
+
+    .stack-item .label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--ink-mute);
+      margin-bottom: 0.3rem;
+      font-weight: 600;
+    }
+
+    .stack-item .value {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* Comparison */
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2rem;
+      margin-top: 1rem;
+    }
+
+    .compare-col {
+      padding: 1.6rem 1.4rem;
+      border-radius: 4px;
+      background: #fff;
+      border: 1px solid var(--rule);
+      box-shadow: var(--shadow);
+    }
+
+    .compare-col h4 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.25rem;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding-bottom: 0.7rem;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .compare-col.before h4 { color: var(--bad); }
+    .compare-col.after h4 { color: var(--good); }
+
+    .compare-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .compare-col li {
+      font-size: 0.95rem;
+      padding-left: 1.5rem;
+      position: relative;
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+
+    .compare-col.before li::before {
+      content: "—";
+      position: absolute;
+      left: 0;
+      color: var(--bad);
+      font-weight: 600;
+    }
+
+    .compare-col.after li::before {
+      content: "→";
+      position: absolute;
+      left: 0;
+      color: var(--good);
+      font-weight: 600;
+    }
+
+    /* Metrics */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 1rem;
+      margin-top: 1.2rem;
+    }
+
+    .metric {
+      padding: 1.6rem 1.3rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+
+    .metric::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent);
+    }
+
+    .metric-num {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(2.2rem, 4.5vw, 3rem);
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .metric-label {
+      font-size: 0.78rem;
+      color: var(--ink-mute);
+      margin-top: 0.6rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-weight: 600;
+    }
+
+    /* Closing */
+    .closing { justify-content: center; }
+    .closing .slide-inner { align-items: flex-start; }
+    .closing h1 { font-size: clamp(2.8rem, 6vw, 5.5rem); }
+
+    /* Pull quote */
+    .pull-quote {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.4rem, 2.4vw, 2rem);
+      line-height: 1.35;
+      color: var(--ink);
+      font-style: italic;
+      padding-left: 1.5rem;
+      border-left: 3px solid var(--accent);
+      max-width: 50ch;
+    }
+
+    /* Navigation */
+    .nav-controls {
+      position: fixed;
+      bottom: 2.5vh;
+      right: 2.5vw;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      z-index: 100;
+      padding: 0.5rem 0.8rem;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid var(--rule);
+      color: var(--ink);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--paper);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+
+    .nav-counter {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 0.95rem;
+      color: var(--ink-soft);
+      min-width: 56px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .nav-counter .total {
+      color: var(--ink-mute);
+      font-weight: 400;
+    }
+
+    /* Progress bar */
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      background: var(--accent);
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 101;
+    }
+
+    /* Hint */
+    .hint {
+      position: fixed;
+      bottom: 2.5vh;
+      left: 2.5vw;
+      font-size: 0.78rem;
+      color: var(--ink-mute);
+      z-index: 100;
+      letter-spacing: 0.05em;
+    }
+
+    .hint kbd {
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 0.12rem 0.45rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--ink);
+      box-shadow: 0 1px 0 var(--rule);
+    }
+
+    /* Page mark in corner */
+    .page-mark {
+      position: fixed;
+      top: 2.5vh;
+      right: 2.5vw;
+      font-family: 'Fraunces', Georgia, serif;
+      font-style: italic;
+      font-size: 0.95rem;
+      color: var(--ink-mute);
+      z-index: 99;
+      letter-spacing: 0.02em;
+    }
+
+    .page-mark .brand {
+      color: var(--accent);
+      font-weight: 600;
+      font-style: normal;
+    }
+
+    /* Stagger animation */
+    .slide.active .slide-inner > * {
+      animation: rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+    .slide.active .slide-inner > *:nth-child(1) { animation-delay: 0.05s; }
+    .slide.active .slide-inner > *:nth-child(2) { animation-delay: 0.15s; }
+    .slide.active .slide-inner > *:nth-child(3) { animation-delay: 0.25s; }
+    .slide.active .slide-inner > *:nth-child(4) { animation-delay: 0.35s; }
+    .slide.active .slide-inner > *:nth-child(5) { animation-delay: 0.45s; }
+    .slide.active .slide-inner > *:nth-child(6) { animation-delay: 0.55s; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 768px) {
+      .compare { grid-template-columns: 1fr; }
+      .flow-arrow { display: none; }
+      .slide { padding: 5vh 6vw 7vh; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="progress-bar" id="progress"></div>
+  <div class="page-mark"><span class="brand">2dto3d</span> &nbsp;·&nbsp; <em>a print-ready story</em></div>
+
+  <div class="deck" id="deck">
+
+    <!-- Slide 1: Title -->
+    <section class="slide active hero">
+      <div class="slide-inner">
+        <div class="hero-meta-top">
+          <span class="dot"></span>
+          <span>Volume 01 · Issue 04 · 2026</span>
+        </div>
+        <h1>From a photo<br/><span class="ampersand">to</span> a print.</h1>
+        <p class="hero-sub">A Microsoft Teams bot that turns any image into a print-ready <em>STL</em> — without a single tab switch.</p>
+        <div class="hero-meta">
+          <span class="chip">Microsoft Teams</span>
+          <span class="chip">FastAPI</span>
+          <span class="chip">Meshy / Tripo</span>
+          <span class="chip">STL Output</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 2: The Problem -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">02</span>
+          <span class="slide-section">The Problem</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>Turning a photo into a printable model is <em>painful</em>.</h2>
+        <p class="lead">For hobbyists and small teams, every step of the 2D&nbsp;→&nbsp;3D&nbsp;→&nbsp;print journey introduces a new tool, account, or wait.</p>
+        <div class="pain-grid">
+          <div class="pain-card">
+            <div class="icon">🧩</div>
+            <h4>Tool Sprawl</h4>
+            <p>Background remover, modeler, repair tool, slicer, file-share — all separate apps with separate logins.</p>
+          </div>
+          <div class="pain-card">
+            <div class="icon">💻</div>
+            <h4>Hardware Walls</h4>
+            <p>Local Hunyuan3D / TRELLIS need a beefy GPU. An M1 Air with 8&nbsp;GB RAM simply can't run them.</p>
+          </div>
+          <div class="pain-card">
+            <div class="icon">🔧</div>
+            <h4>Broken Meshes</h4>
+            <p>AI-generated models are often non-watertight — they fail in slicers and waste filament.</p>
+          </div>
+          <div class="pain-card">
+            <div class="icon">📨</div>
+            <h4>Manual Handoff</h4>
+            <p>Approve a candidate, download, then email or DM the STL to whoever owns the printer. Every. Time.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 3: Before vs After -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">03</span>
+          <span class="slide-section">Before &amp; After</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>Same goal. <em>Two very different</em> workflows.</h2>
+        <div class="compare">
+          <div class="compare-col before">
+            <h4>Without 2dto3d</h4>
+            <ul>
+              <li>Save image, open browser, find a 2D→3D service</li>
+              <li>Sign in, upload, wait, download GLB / OBJ</li>
+              <li>Convert to STL in another tool</li>
+              <li>Run mesh repair in MeshLab or Blender</li>
+              <li>Open slicer, hope it's watertight</li>
+              <li>Attach to Teams DM, ping the printer owner</li>
+              <li>Repeat for every candidate you want to compare</li>
+            </ul>
+          </div>
+          <div class="compare-col after">
+            <h4>With 2dto3d</h4>
+            <ul>
+              <li>Drop the image into the Teams channel</li>
+              <li>Mention <code>@3dgen</code></li>
+              <li>Wait about three minutes</li>
+              <li>Receive an Adaptive Card with <strong>3 candidates + previews</strong></li>
+              <li>Click <strong>Approve&nbsp;1&nbsp;/&nbsp;2&nbsp;/&nbsp;3</strong></li>
+              <li>Printer operator receives the STL automatically</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 4: The Solution -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">04</span>
+          <span class="slide-section">The Solution</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>One bot. One channel. <span class="underline">Print-ready files.</span></h2>
+        <p class="lead">2dto3d turns Microsoft Teams into the entire UI for 2D→3D generation. No web app, no installs, no hand-offs.</p>
+        <div class="solution-grid">
+          <div class="sol-card">
+            <div class="icon">💬</div>
+            <h4>Teams-Native UX</h4>
+            <p>Power Automate listens for <code>@3dgen</code> mentions. The bot replies in-thread with previews.</p>
+          </div>
+          <div class="sol-card">
+            <div class="icon">🎯</div>
+            <h4>3 Candidates per Request</h4>
+            <p>Generation is non-deterministic — pick the best of three instead of regenerating one at a time.</p>
+          </div>
+          <div class="sol-card">
+            <div class="icon">🛠️</div>
+            <h4>Auto-Repaired STLs</h4>
+            <p>pymeshlab + trimesh validate watertightness. Bad meshes are rejected before reaching the user.</p>
+          </div>
+          <div class="sol-card">
+            <div class="icon">📬</div>
+            <h4>Zero-Touch Handoff</h4>
+            <p>Approval triggers a DM of the STL straight to the printer operator. No manual forwarding.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 5: How it works -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">05</span>
+          <span class="slide-section">How It Works</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>From <em>image</em> to <em>STL</em> in six steps.</h2>
+        <div class="flow">
+          <div class="flow-step">
+            <span class="step-icon">📸</span>
+            <div class="step-title">Drop Image</div>
+            <div class="step-desc">in Teams + <code>@3dgen</code></div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <span class="step-icon">⚡</span>
+            <div class="step-title">Power Automate</div>
+            <div class="step-desc">webhooks the service</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <span class="step-icon">✂️</span>
+            <div class="step-title">Preprocess</div>
+            <div class="step-desc">rembg + shading</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <span class="step-icon">🧊</span>
+            <div class="step-title">Generate ×3</div>
+            <div class="step-desc">Meshy → Tripo</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <span class="step-icon">🔍</span>
+            <div class="step-title">Repair + Preview</div>
+            <div class="step-desc">watertight + PNG</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <span class="step-icon">✅</span>
+            <div class="step-title">Approve → DM</div>
+            <div class="step-desc">STL to operator</div>
+          </div>
+        </div>
+        <div class="arch-diagram">
+          <div><span class="step">Teams channel message</span> <span class="arrow">→</span> <span class="node">Power Automate</span> <span class="arrow">→</span> <span class="node">FastAPI /webhook/teams</span></div>
+          <div>&nbsp;&nbsp;<span class="arrow">↓</span> <span class="step">rembg + (optional) Nano Banana shading</span></div>
+          <div>&nbsp;&nbsp;<span class="arrow">↓</span> <span class="step">Meshy ×3 candidates · Tripo fallback</span></div>
+          <div>&nbsp;&nbsp;<span class="arrow">↓</span> <span class="step">pymeshlab repair + trimesh watertight check</span></div>
+          <div>&nbsp;&nbsp;<span class="arrow">↓</span> <span class="step">Adaptive Card → channel reply (3 previews + Approve buttons)</span></div>
+          <div><span class="step">User clicks Approve-N</span> <span class="arrow">→</span> <span class="node">/webhook/approve</span> <span class="arrow">→</span> <span class="step">DM STL to printer operator</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 6: Tech Stack -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">06</span>
+          <span class="slide-section">The Stack</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>Free-tier first. <em>Local-first.</em></h2>
+        <p class="lead">Built to run on an M1 MacBook Air, with paid APIs only where local hardware can't keep up.</p>
+        <div class="stack">
+          <div class="stack-item">
+            <div class="label">Chat UI</div>
+            <div class="value">MS Teams</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Trigger</div>
+            <div class="value">Power Automate</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Service</div>
+            <div class="value">FastAPI</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Tunnel</div>
+            <div class="value">ngrok</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Background</div>
+            <div class="value">rembg</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Image-to-3D</div>
+            <div class="value">Meshy → Tripo</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Mesh Repair</div>
+            <div class="value">pymeshlab + trimesh</div>
+          </div>
+          <div class="stack-item">
+            <div class="label">Optional Shading</div>
+            <div class="value">Gemini Nano Banana</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 7: Outcomes -->
+    <section class="slide">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">07</span>
+          <span class="slide-section">The Outcome</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h2>The MVP success bar.</h2>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-num">~3 min</div>
+            <div class="metric-label">Image → 3 candidates</div>
+          </div>
+          <div class="metric">
+            <div class="metric-num">3</div>
+            <div class="metric-label">STLs per request</div>
+          </div>
+          <div class="metric">
+            <div class="metric-num">100%</div>
+            <div class="metric-label">Watertight pass rate</div>
+          </div>
+          <div class="metric">
+            <div class="metric-num">$0</div>
+            <div class="metric-label">Free-tier baseline</div>
+          </div>
+        </div>
+        <div class="pull-quote">
+          Drop an image. Receive 3 previews. Click once. The printer operator gets the STL.
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 8: Closing -->
+    <section class="slide closing">
+      <div class="slide-inner">
+        <div class="slide-header">
+          <span class="slide-num">08</span>
+          <span class="slide-section">Fin.</span>
+          <span class="slide-rule"></span>
+        </div>
+        <h1>Image in.<br/><em>STL out.</em></h1>
+        <p class="lead">2dto3d collapses a multi-tool, multi-handoff workflow into a single chat message — so hobbyists and small teams spend their time printing, not pipelining.</p>
+        <div class="hero-meta">
+          <span class="chip">github.com/your-org/2dto3d</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="nav-controls">
+    <button class="nav-btn" id="prev" aria-label="Previous">‹</button>
+    <span class="nav-counter"><span id="current">01</span> <span class="total">/ 08</span></span>
+    <button class="nav-btn" id="next" aria-label="Next">›</button>
+  </div>
+
+  <div class="hint">
+    <kbd>←</kbd> <kbd>→</kbd> navigate &nbsp;·&nbsp; <kbd>Space</kbd> next &nbsp;·&nbsp; <kbd>F</kbd> fullscreen
+  </div>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const currentEl = document.getElementById('current');
+    const progress = document.getElementById('progress');
+    const prevBtn = document.getElementById('prev');
+    const nextBtn = document.getElementById('next');
+    let current = 0;
+    const total = slides.length;
+
+    const pad = (n) => String(n).padStart(2, '0');
+
+    function show(idx) {
+      if (idx < 0 || idx >= total) return;
+      slides.forEach((s, i) => {
+        s.classList.remove('active', 'prev');
+        if (i === idx) s.classList.add('active');
+        else if (i < idx) s.classList.add('prev');
+      });
+      current = idx;
+      currentEl.textContent = pad(idx + 1);
+      progress.style.width = `${((idx + 1) / total) * 100}%`;
+      prevBtn.disabled = idx === 0;
+      nextBtn.disabled = idx === total - 1;
+      history.replaceState(null, '', `#${idx + 1}`);
+    }
+
+    function next() { show(Math.min(current + 1, total - 1)); }
+    function prev() { show(Math.max(current - 1, 0)); }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault(); next();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault(); prev();
+      } else if (e.key === 'Home') {
+        show(0);
+      } else if (e.key === 'End') {
+        show(total - 1);
+      } else if (e.key === 'f' || e.key === 'F') {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      }
+    });
+
+    nextBtn.addEventListener('click', next);
+    prevBtn.addEventListener('click', prev);
+
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      const diff = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(diff) < 50) return;
+      if (diff < 0) next(); else prev();
+    }, { passive: true });
+
+    const initial = parseInt((location.hash || '').replace('#', ''), 10);
+    if (initial && initial >= 1 && initial <= total) show(initial - 1);
+    else {
+      // initialize counter for slide 1 (which already has .active)
+      show(0);
+    }
+
+    // total label
+    document.querySelector('.nav-counter .total').textContent = `/ ${pad(total)}`;
+  </script>
+
+</body>
+
+</html>
